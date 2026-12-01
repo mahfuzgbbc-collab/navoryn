@@ -198,7 +198,7 @@ begin
  select count(*) into member_count from public.workspace_members where workspace_id=new.workspace_id;
  if member_count >= 3 then raise exception 'A Navoryn workspace supports exactly three partners.'; end if;
  return new;
-end; $navoryn$;
+end; $BODY$;
 drop trigger if exists enforce_three_workspace_partners on public.workspace_members;
 create trigger enforce_three_workspace_partners before insert on public.workspace_members for each row execute function public.enforce_three_workspace_partners();
 
