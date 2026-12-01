@@ -35,7 +35,6 @@ alter table public.workspaces add column if not exists description text not null
 alter table public.workspaces add column if not exists archived_at timestamptz;
 alter table public.workspaces add column if not exists updated_at timestamptz not null default now();
 alter table public.workspaces add column if not exists updated_by uuid references auth.users(id);
-alter table public.workspace_members add column if not exists full_name text not null default 'Partner';
 create table if not exists public.workspace_members(
  workspace_id uuid not null references public.workspaces(id) on delete cascade,
  user_id uuid not null references auth.users(id) on delete cascade,
@@ -43,6 +42,7 @@ create table if not exists public.workspace_members(
  joined_at timestamptz not null default now(),
  primary key(workspace_id,user_id)
 );
+alter table public.workspace_members add column if not exists full_name text not null default 'Partner';
 create table if not exists public.goals(
  id uuid primary key default gen_random_uuid(),
  workspace_id uuid not null references public.workspaces(id) on delete cascade,
