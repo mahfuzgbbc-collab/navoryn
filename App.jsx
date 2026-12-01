@@ -1,205 +1,84 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Activity, Bell, CalendarDays, Check, ChevronDown, CircleHelp, FileText, Filter, LayoutDashboard, LogOut, Menu, MoreHorizontal, Plus, Search, Settings, Sparkles, Target, Users, Video, X } from 'lucide-react'
-import { isSupabaseConfigured, supabase } from './lib/supabase'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { supabase, isSupabaseConfigured } from './lib/supabase'
+import { Plus, Search, Menu, X, ChevronLeft, ChevronDown, MoreHorizontal, Target, FileText, ListChecks, Sun, CalendarDays, Pin, PinOff, Check, Clock3, Archive, Trash2, Pencil, Users, LogOut, Bold, Italic, Heading2, List, ListOrdered, Link2, Image, Table2, MessageSquare, History, RotateCcw, ArrowRight, PanelLeftClose, CircleDot, CheckCircle2, Loader2, Sparkles } from 'lucide-react'
 
-const demoLeads = [
-  { id: 'd1', name: 'Jane Doe', role: 'Marketing Director', company: 'Matchbox', stage: 'New lead', interest: 'High client', initials: 'JD', tone: '#e8c2a7' },
-  { id: 'd2', name: 'Darlene Robertson', role: 'Financial Manager', company: 'Ford', stage: 'Contacted', interest: 'Great interest', initials: 'DR', tone: '#d8b18f' },
-  { id: 'd3', name: 'Wade Warren', role: 'Operations Manager', company: 'Zenith', stage: 'Qualified', interest: 'Medium interest', initials: 'WW', tone: '#d9c4ad' },
-  { id: 'd4', name: 'Jonah Jude', role: 'Web Developer', company: 'Blue Coast', stage: 'Proposal', interest: 'Low interest', initials: 'JJ', tone: '#c8d2c1' },
-]
-const demoTasks = [
-  { id: 't1', title: 'Google Meet Call', owner: 'Peter Thomas', role: 'Sales manager', time: 'Today · 2:00 pm', status: 'Call scheduled', featured: true, initials: 'PT', icon: 'video' },
-  { id: 't2', title: 'Send Proposal', owner: 'Aubrey Reynolds', role: 'Client success', time: 'Today · 3:30 pm', status: 'Waiting proposal', initials: 'AR', icon: 'file' },
-  { id: 't3', title: 'Google Meet Call', owner: 'Miriam Foster', role: 'Project manager', time: 'Today · 4:00 pm', status: 'Call scheduled', initials: 'MF', icon: 'video' },
-]
-const initials = (name = 'You') => name.split(/[\\s@._-]/).filter(Boolean).slice(0,2).map(s=>s[0].toUpperCase()).join('')
-const today = new Intl.DateTimeFormat('en', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())
+const SECTIONS = [{id:'goals',label:'Goals',icon:Target},{id:'notes',label:'Notes & Plans',icon:FileText},{id:'actions',label:'Actions',icon:ListChecks},{id:'today',label:'Today',icon:Sun},{id:'tomorrow',label:'Tomorrow',icon:CalendarDays}]
+const todayISO = () => { const d=new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10) }
+const tomorrowISO = () => { const d=new Date(); d.setDate(d.getDate()+1); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10) }
+const initials = (s='Partner') => s.split(/[\s@._-]/).filter(Boolean).slice(0,2).map(x=>x[0].toUpperCase()).join('')
+const fmt = (d) => d ? new Date(d+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'}) : 'No date'
+const errText = (e) => e?.message || 'Something went wrong. Please try again.'
 
-function Auth({ onDemo }) {
-  const [mode, setMode] = useState('signin')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
-  async function submit(e) {
-    e.preventDefault()
-    if (!supabase) { onDemo(); return }
-    setBusy(true); setMessage('')
-    try {
-      if (mode === 'signup') {
-        const { error } = await supabase.auth.signUp({ email, password, options: { data: { full_name: name } } })
-        if (error) throw error
-        setMessage('Account created. Check your email to confirm your address, then sign in.')
-        setMode('signin')
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({ email, password })
-        if (error) throw error
-      }
-    } catch (err) { setMessage(err.message || 'Authentication failed.') }
-    finally { setBusy(false) }
-  }
-  return <div className="auth-screen"><form className="auth-card" onSubmit={submit}>
-    <div className="brand-mark">N.</div><h1>Welcome to Navoryn</h1><p>Your team's workspace for leads, deals and daily execution.</p>
-    {mode === 'signup' && <div className="field"><label>YOUR NAME</label><input value={name} onChange={e=>setName(e.target.value)} placeholder="Your name" required /></div>}
-    <div className="field"><label>EMAIL ADDRESS</label><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@company.com" required /></div>
-    <div className="field"><label>PASSWORD</label><input type="password" minLength="6" value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 6 characters" required /></div>
-    {message && <div className="notice">{message}</div>}
-    <button className="primary-button" disabled={busy}>{busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'}</button>
-    <button type="button" className="muted-button" onClick={()=>{setMode(mode==='signup'?'signin':'signup');setMessage('')}}>{mode==='signup'?'Already have an account? Sign in':'New to Navoryn? Create an account'}</button>
-    {!isSupabaseConfigured && <><div className="demo-note">Supabase is not configured yet. You can preview the complete interface in demo mode. Add your Supabase environment variables to enable real accounts and shared data.</div><button type="button" className="soft-button" style={{width:'100%',marginTop:10}} onClick={onDemo}>Explore demo workspace</button></>}
-  </form></div>
+function Auth({onDemo}) {
+ const [mode,setMode]=useState('signin'),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[name,setName]=useState(''),[busy,setBusy]=useState(false),[msg,setMsg]=useState('')
+ async function submit(e){e.preventDefault();if(!supabase){onDemo();return}setBusy(true);setMsg('');try{if(mode==='signup'){const {error}=await supabase.auth.signUp({email,password,options:{data:{full_name:name}}});if(error)throw error;setMsg('Account created. Check your email to confirm, then sign in.');setMode('signin')}else{const {error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error}}catch(e){setMsg(errText(e))}finally{setBusy(false)}}
+ return <div className="auth-screen"><form className="auth-card" onSubmit={submit}><div className="brand-lockup"><span className="brand-symbol">n.</span><span>navoryn</span></div><div className="eyebrow">A SHARED SPACE FOR BUILDING</div><h1>{mode==='signin'?'Welcome back.':'Create your account.'}</h1><p>One calm place for your partners to think, plan and move ideas forward.</p>{mode==='signup'&&<Field label="YOUR NAME"><input value={name} onChange={e=>setName(e.target.value)} placeholder="Your name" required /></Field>}<Field label="EMAIL"><input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com" required /></Field><Field label="PASSWORD"><input type="password" minLength="6" value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 6 characters" required /></Field>{msg&&<div className="notice">{msg}</div>}<button className="btn btn-dark btn-full" disabled={busy}>{busy?'Please wait…':mode==='signin'?'Sign in':'Create account'}</button><button type="button" className="text-button" onClick={()=>{setMode(mode==='signin'?'signup':'signin');setMsg('')}}>{mode==='signin'?"Don't have an account? Create one":'Already have an account? Sign in'}</button>{!isSupabaseConfigured&&<><div className="notice">Demo preview only. Configure Supabase to enable accounts and shared data.</div><button type="button" className="btn btn-light btn-full" onClick={onDemo}>Explore demo</button></>}</form></div>
 }
+function Field({label,children}){return <label className="field"><span>{label}</span>{children}</label>}
+function Modal({title,children,onClose}){return <div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><section className="modal-card"><header className="modal-head"><h2>{title}</h2><button className="icon-btn" onClick={onClose}><X size={17}/></button></header>{children}</section></div>}
+function Empty({title,sub,onAdd}){return <div className="empty-state"><div className="empty-icon"><Sparkles size={20}/></div><h3>{title}</h3><p>{sub}</p>{onAdd&&<button className="btn btn-dark" onClick={onAdd}><Plus size={15}/> Create first item</button>}</div>}
+function Meta({row}){return <div className="item-meta">By {row?.creator_name||'Partner'} · {row?.updated_at?new Date(row.updated_at).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}):'Just now'}</div>}
 
-function Modal({ onClose, onSave }) {
-  const [title, setTitle] = useState('')
-  const [person, setPerson] = useState('')
-  return <div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><form className="modal-card" onSubmit={e=>{e.preventDefault();onSave({title,person});onClose()}}>
-    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><h2>Create a task</h2><button type="button" className="icon-button" onClick={onClose}><X size={16}/></button></div>
-    <div className="field"><label>TASK TITLE</label><input autoFocus value={title} onChange={e=>setTitle(e.target.value)} placeholder="What needs to happen?" required /></div>
-    <div className="field"><label>ASSIGNEE</label><input value={person} onChange={e=>setPerson(e.target.value)} placeholder="Team member (optional)" /></div>
-    <div className="modal-actions"><button type="button" className="soft-button" onClick={onClose}>Cancel</button><button className="primary-button">Create task</button></div>
-  </form></div>
+export default function App(){
+ const [session,setSession]=useState(null),[demo,setDemo]=useState(false),[loading,setLoading]=useState(true),[profile,setProfile]=useState('Partner'),[email,setEmail]=useState('')
+ const [workspaces,setWorkspaces]=useState([]),[activeWs,setActiveWs]=useState(null),[section,setSection]=useState('goals')
+ const [goals,setGoals]=useState([]),[notes,setNotes]=useState([]),[actions,setActions]=useState([]),[members,setMembers]=useState([])
+ const [activeNote,setActiveNote]=useState(null),[noteHtml,setNoteHtml]=useState(''),[search,setSearch]=useState(''),[toast,setToast]=useState(''),[modal,setModal]=useState(''),[editing,setEditing]=useState(null),[mobileNav,setMobileNav]=useState(false),[liveUsers,setLiveUsers]=useState([])
+ const [noteVersions,setNoteVersions]=useState([]),[comments,setComments]=useState([]),[selectedText,setSelectedText]=useState(''),[commentText,setCommentText]=useState('')
+ const [form,setForm]=useState({title:'',description:'',target_date:'',status:'Not started',notes:'',assignee_id:'',due_date:'',goal_id:'',date:todayISO()})
+ const editorRef=useRef(null),saveTimer=useRef(null),channelRef=useRef(null),loadedNoteRef=useRef(null),toastTimer=useRef(null)
+ const user=session?.user
+
+ useEffect(()=>{if(!supabase){setLoading(false);return}supabase.auth.getSession().then(({data})=>setSession(data.session)).finally(()=>setLoading(false));const {data:{subscription}}=supabase.auth.onAuthStateChange((_e,s)=>setSession(s));return()=>subscription.unsubscribe()},[])
+ useEffect(()=>{if(!user||!supabase)return;setProfile(user.user_metadata?.full_name||user.email?.split('@')[0]||'Partner');setEmail(user.email||'');loadWorkspaces()},[user?.id])
+ async function loadWorkspaces(){if(!supabase||!user)return;setLoading(true);const {data,error}=await supabase.from('workspace_members').select('workspace_id,workspaces(id,name,description,archived_at,created_at)').eq('user_id',user.id);if(error){notify(error.message);setLoading(false);return}const list=(data||[]).map(x=>x.workspaces).filter(Boolean);setWorkspaces(list);setActiveWs(old=>old&&list.some(w=>w.id===old.id)?old:list.find(w=>!w.archived_at)||list[0]||null);setLoading(false)}
+ useEffect(()=>{if(!activeWs||!supabase||demo){if(demo){const sample={id:'demo-ws',name:'Sale SI',description:'AI-powered sales operating system'};setGoals([{id:'g1',title:'Launch the first paid pilot',description:'Validate the offer with three businesses.',target_date:tomorrowISO(),status:'In progress',creator_name:'Mahfuz'}]);setNotes([{id:'n1',title:'Business idea',content_html:'<h2>What are we building?</h2><p>A shared workspace for our next business idea.</p>',is_pinned:true,updated_at:new Date().toISOString(),creator_name:'Mahfuz'}]);setActions([{id:'a1',title:'Prepare the first landing page',notes:'Draft the core offer and CTA.',status:'To do',due_date:todayISO(),creator_name:'Mahfuz'}]);setMembers([{user_id:'demo1',full_name:'Mahfuz'},{user_id:'demo2',full_name:'Partner 2'},{user_id:'demo3',full_name:'Partner 3'}]);setWorkspaces([sample]);setActiveWs(sample)}return}setGoals([]);setNotes([]);setActions([]);return}
+ let alive=true;const tables=['goals','notes','actions','workspace_members'];const channel=supabase.channel('workspace-data-'+activeWs.id);tables.forEach(table=>channel.on('postgres_changes',{event:'*',schema:'public',table,filter:'workspace_id=eq.'+activeWs.id},()=>loadWorkspaceData(activeWs.id)));channel.subscribe();channelRef.current=channel;loadWorkspaceData(activeWs.id);return()=>{alive=false;supabase.removeChannel(channel);channelRef.current=null}
+ },[activeWs?.id,demo])
+ async function loadWorkspaceData(id){if(!supabase||demo)return;const [g,n,a,m]=await Promise.all([supabase.from('goals').select('*').eq('workspace_id',id).order('created_at',{ascending:false}),supabase.from('notes').select('*').eq('workspace_id',id).order('is_pinned',{ascending:false}).order('updated_at',{ascending:false}),supabase.from('actions').select('*').eq('workspace_id',id).order('due_date',{ascending:true}),supabase.from('workspace_members').select('user_id,profiles(full_name,email)').eq('workspace_id',id)]);if(g.error||n.error||a.error){notify(errText(g.error||n.error||a.error));return}setGoals(g.data||[]);setNotes(n.data||[]);setActions(a.data||[]);setMembers((m.data||[]).map(x=>({user_id:x.user_id,full_name:x.profiles?.full_name||x.profiles?.email||'Partner'})))}
+ function notify(s){setToast(s);clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>setToast(''),3200)}
+ async function write(table,payload,id){if(demo){const setters={goals:setGoals,notes:setNotes,actions:setActions};const setter=setters[table];setter(old=>id?old.map(x=>x.id===id?{...x,...payload,updated_at:new Date().toISOString()}:x):[{...payload,id:crypto.randomUUID(),created_at:new Date().toISOString(),updated_at:new Date().toISOString(),creator_name:profile},...old]);return}if(!supabase||!activeWs)return;const row={...payload,workspace_id:activeWs.id,updated_by:user.id};if(id){const {error}=await supabase.from(table).update(row).eq('id',id);if(error)throw error}else{row.created_by=user.id;const {error}=await supabase.from(table).insert(row);if(error)throw error}}
+ async function remove(table,id){if(demo){const setter=table==='goals'?setGoals:table==='notes'?setNotes:setActions;setter(old=>old.filter(x=>x.id!==id));return}const {error}=await supabase.from(table).delete().eq('id',id);if(error)notify(error.message)}
+ async function createWorkspace(){const name=prompt('Name this business idea workspace');if(!name?.trim())return;if(demo){const w={id:crypto.randomUUID(),name:name.trim()};setWorkspaces(x=>[w,...x]);setActiveWs(w);return}const {data,error}=await supabase.from('workspaces').insert({name:name.trim(),owner_id:user.id}).select().single();if(error){notify(error.message);return}const {error:joinError}=await supabase.from('workspace_members').insert({workspace_id:data.id,user_id:user.id});if(joinError){notify(joinError.message);return}await loadWorkspaces();setActiveWs(data)}
+ async function renameWorkspace(){const name=prompt('Rename workspace',activeWs.name);if(!name?.trim())return;if(demo){setActiveWs({...activeWs,name});setWorkspaces(x=>x.map(w=>w.id===activeWs.id?{...w,name}:w));return}const {error}=await supabase.from('workspaces').update({name:name.trim(),updated_by:user.id}).eq('id',activeWs.id);if(error)notify(error.message);else{setActiveWs({...activeWs,name:name.trim()});loadWorkspaces()}}
+ async function archiveWorkspace(){if(!confirm('Archive this workspace? It will be hidden from the active list.'))return;if(demo){setWorkspaces(x=>x.map(w=>w.id===activeWs.id?{...w,archived_at:new Date().toISOString()}:w));setActiveWs(null);return}const {error}=await supabase.from('workspaces').update({archived_at:new Date().toISOString(),updated_by:user.id}).eq('id',activeWs.id);if(error)notify(error.message);else{await loadWorkspaces();setActiveWs(null)}}
+ async function deleteWorkspace(){if(!confirm('Permanently delete this workspace and all its goals, notes and actions? This cannot be undone.'))return;if(demo){setWorkspaces(x=>x.filter(w=>w.id!==activeWs.id));setActiveWs(null);return}const {error}=await supabase.from('workspaces').delete().eq('id',activeWs.id);if(error)notify(error.message);else{setActiveWs(null);await loadWorkspaces()}}
+ function openNote(note){setActiveNote(note);setNoteHtml(note?.content_html||'');loadedNoteRef.current=note?.id||null;setSection('notes')}
+ useEffect(()=>{if(!activeNote||!supabase||demo)return;const id=activeNote.id;const channel=supabase.channel('note-'+id,{config:{presence:{key:user?.id||'demo'}}}).on('presence',{event:'sync'},()=>setLiveUsers(Object.values(channel.presenceState()).flat())).on('broadcast',{event:'cursor'},({payload})=>setLiveUsers(old=>{const others=old.filter(x=>x.user_id!==payload.user_id);return [...others,payload]})).subscribe(async status=>{if(status==='SUBSCRIBED')await channel.track({user_id:user.id,name:profile,color:'#a6dc55',editing:true})});return()=>{supabase.removeChannel(channel);setLiveUsers([])}},[activeNote?.id])
+ function scheduleSave(html){setNoteHtml(html);if(!activeNote)return;clearTimeout(saveTimer.current);saveTimer.current=setTimeout(async()=>{try{await write('notes',{title:activeNote.title,content_html:html,is_pinned:activeNote.is_pinned||false},activeNote.id);if(!demo){await supabase.from('note_versions').insert({note_id:activeNote.id,workspace_id:activeWs.id,content_html:html,created_by:user.id})}}catch(e){notify(errText(e))}},750)}
+ async function newNote(){const payload={title:'Untitled note',content_html:'<p></p>',is_pinned:false};try{if(demo){const n={...payload,id:crypto.randomUUID(),updated_at:new Date().toISOString(),creator_name:profile};setNotes(x=>[n,...x]);openNote(n)}else{const {data,error}=await supabase.from('notes').insert({...payload,workspace_id:activeWs.id,created_by:user.id,updated_by:user.id}).select().single();if(error)throw error;openNote(data)}}catch(e){notify(errText(e))}}
+ async function renameNote(title){if(!activeNote)return;const n={...activeNote,title};setActiveNote(n);setNotes(x=>x.map(a=>a.id===n.id?{...a,title}:a));try{await write('notes',{title},n.id)}catch(e){notify(errText(e))}}
+ async function togglePin(n){try{await write('notes',{is_pinned:!n.is_pinned},n.id);setNotes(x=>x.map(a=>a.id===n.id?{...a,is_pinned:!a.is_pinned}:a));if(activeNote?.id===n.id)setActiveNote({...activeNote,is_pinned:!n.is_pinned})}catch(e){notify(errText(e))}}
+ async function showVersions(){if(demo){notify('Version history is available when Supabase is connected.');return}const {data,error}=await supabase.from('note_versions').select('*').eq('note_id',activeNote.id).order('created_at',{ascending:false}).limit(30);if(error)notify(error.message);else{setNoteVersions(data||[]);setModal('versions')}}
+ async function restoreVersion(v){scheduleSave(v.content_html);setModal('');notify('Previous version restored.')}
+ function editorCommand(command,value){editorRef.current?.focus();document.execCommand(command,false,value);if(editorRef.current)scheduleSave(editorRef.current.innerHTML)}
+ async function addComment(){const text=window.getSelection()?.toString()||selectedText;if(!text){notify('Select some text in the note first.');return}setSelectedText(text);setModal('comment')}
+ async function saveComment(){if(!commentText.trim())return;try{if(demo){setComments(x=>[...x,{id:crypto.randomUUID(),selected_text:selectedText,body:commentText,creator_name:profile}])}else{const {error}=await supabase.from('note_comments').insert({note_id:activeNote.id,workspace_id:activeWs.id,selected_text:selectedText,body:commentText,created_by:user.id});if(error)throw error}setCommentText('');setModal('');notify('Comment added.')}catch(e){notify(errText(e))}}
+ async function loadComments(){if(demo){setComments([]);return}const {data,error}=await supabase.from('note_comments').select('*').eq('note_id',activeNote.id).order('created_at',{ascending:true});if(error)notify(error.message);else setComments(data||[])}
+ async function saveForm(e){e.preventDefault();const table=section==='goals'?'goals':'actions';try{await write(table,table==='goals'?{title:form.title,description:form.description,target_date:form.target_date||null,status:form.status}:{title:form.title,notes:form.notes,assignee_id:form.assignee_id||null,due_date:form.due_date||null,status:form.status,goal_id:form.goal_id||null},editing?.id);setModal('');setEditing(null);setForm({title:'',description:'',target_date:'',status:'Not started',notes:'',assignee_id:'',due_date:'',goal_id:'',date:todayISO()});notify(editing?'Changes saved':'Added successfully')}catch(e){notify(errText(e))}}
+ function editItem(item,kind){setEditing(item);setForm({title:item.title||'',description:item.description||'',target_date:item.target_date||'',status:item.status||(kind==='goal'?'Not started':'To do'),notes:item.notes||'',assignee_id:item.assignee_id||'',due_date:item.due_date||'',goal_id:item.goal_id||'',date:item.due_date||todayISO()});setModal(kind)}
+ async function setActionStatus(a,status){try{await write('actions',{status},a.id)}catch(e){notify(errText(e))}}
+ async function moveTomorrow(a){try{await write('actions',{due_date:tomorrowISO()},a.id);notify('Moved to Tomorrow')}catch(e){notify(errText(e))}}
+ async function moveToday(a){try{await write('actions',{due_date:todayISO()},a.id);notify('Moved to Today')}catch(e){notify(errText(e))}}
+ async function signOut(){if(supabase)await supabase.auth.signOut();setSession(null);setDemo(false);setActiveWs(null)}
+ const filteredNotes=useMemo(()=>notes.filter(n=>(n.title+' '+(n.content_html||'').replace(/<[^>]+>/g,' ')).toLowerCase().includes(search.toLowerCase())),[notes,search])
+ const dueToday=actions.filter(a=>a.due_date===todayISO()&&a.status!=='Done'),dueTomorrow=actions.filter(a=>a.due_date===tomorrowISO()&&a.status!=='Done')
+ if(loading)return <div className="loading-screen"><Loader2 className="spin"/><span>Opening your shared space…</span></div>
+ if(!session&&!demo)return <Auth onDemo={()=>setDemo(true)}/>
+ return <div className="app-shell"><aside className={'sidebar '+(mobileNav?'sidebar-open':'')}><div className="brand-lockup"><span className="brand-symbol">n.</span><span>navoryn</span><button className="icon-btn sidebar-close" onClick={()=>setMobileNav(false)}><X size={18}/></button></div><div className="side-label">YOUR WORKSPACES</div><div className="workspace-list">{workspaces.filter(w=>!w.archived_at).map(w=><button key={w.id} className={'workspace-link '+(activeWs?.id===w.id?'selected':'')} onClick={()=>{setActiveWs(w);setActiveNote(null);setMobileNav(false)}}><span className="workspace-dot"/><span>{w.name}</span></button>)}</div><button className="add-workspace" onClick={createWorkspace}><Plus size={15}/> New workspace</button>{activeWs&&<><div className="side-divider"/><div className="side-label">{activeWs.name.toUpperCase()}</div><nav className="section-nav">{SECTIONS.map(s=><button key={s.id} className={'section-link '+(section===s.id?'selected':'')} onClick={()=>{setSection(s.id);setActiveNote(null);setMobileNav(false)}}><s.icon size={17}/><span>{s.label}</span>{s.id==='today'&&dueToday.length>0&&<small>{dueToday.length}</small>}</button>)}</nav></>}<div className="sidebar-bottom"><div className="partner-stack">{members.slice(0,3).map(m=><span key={m.user_id} className="avatar" title={m.full_name}>{initials(m.full_name)}</span>)}{members.length===0&&<span className="avatar">{initials(profile)}</span>}</div><div className="profile-line"><div className="avatar dark">{initials(profile)}</div><div className="profile-copy"><strong>{profile}</strong><span>{demo?'Demo workspace':email}</span></div>{session&&<button className="icon-btn" title="Sign out" onClick={signOut}><LogOut size={15}/></button>}</div></div></aside><main className="main-area"><header className="topbar"><button className="icon-btn mobile-menu" onClick={()=>setMobileNav(true)}><Menu size={19}/></button><div className="breadcrumb">Workspace <ChevronDown size={13}/> <strong>{activeWs?.name||'All workspaces'}</strong></div><div className="topbar-right"><div className="partner-presence">{members.slice(0,3).map(m=><span key={m.user_id} className="avatar" title={m.full_name}>{initials(m.full_name)}</span>)}</div><span className="live-indicator"><i/> {demo?'Preview':'Synced'}</span></div></header>{!activeWs?<div className="home-view"><div className="page-intro"><div className="eyebrow">YOUR BUSINESS IDEAS</div><h1>Make room for<br/>what's next.</h1><p>Every idea gets its own space to think, plan and make progress together.</p><button className="btn btn-dark" onClick={createWorkspace}><Plus size={16}/> New workspace</button></div><div className="workspace-cards">{workspaces.filter(w=>!w.archived_at).map(w=><button className="idea-card" key={w.id} onClick={()=>setActiveWs(w)}><span className="idea-card-icon"><Target size={20}/></span><strong>{w.name}</strong><span>{w.description||'Business idea workspace'}</span><ArrowRight size={17}/></button>)}</div></div>:<div className="page-content"><div className="page-heading"><div><div className="eyebrow">{activeWs.name.toUpperCase()} · PARTNER WORKSPACE</div><h1>{section==='goals'?'Goals':section==='notes'?'Notes & Plans':section==='actions'?'Actions':section==='today'?'Today':'Tomorrow'}</h1><p>{section==='goals'?'The outcomes that move this idea forward.':section==='notes'?'Think together. Capture every useful thought.':section==='actions'?'Small steps, owned by a partner.':section==='today'?'What needs your attention today.':'Set up a clear start for tomorrow.'}</p></div><div className="heading-actions"><button className="icon-btn" title="Rename workspace" onClick={renameWorkspace}><Pencil size={16}/></button><button className="icon-btn" title="Archive workspace" onClick={archiveWorkspace}><Archive size={16}/></button><button className="icon-btn danger-icon" title="Delete workspace" onClick={deleteWorkspace}><Trash2 size={16}/></button>{section!=='notes'&&section!=='today'&&section!=='tomorrow'&&<button className="btn btn-dark" onClick={()=>{setEditing(null);setForm({title:'',description:'',target_date:'',status:section==='goals'?'Not started':'To do',notes:'',assignee_id:'',due_date:'',goal_id:'',date:todayISO()});setModal(section==='goals'?'goal':'action')}}><Plus size={15}/>{section==='goals'?'New goal':'New action'}</button>}</div></div>
+ {section==='goals'&&<div className="goal-grid">{goals.map(g=><article className="goal-card" key={g.id}><div className="card-topline"><span className={'status-pill '+g.status.toLowerCase().replaceAll(' ','-')}>{g.status}</span><button className="icon-btn" onClick={()=>editItem(g,'goal')}><MoreHorizontal size={17}/></button></div><h3>{g.title}</h3><p>{g.description}</p><div className="goal-footer"><span><CalendarDays size={14}/> {fmt(g.target_date)}</span><Meta row={g}/></div><div className="card-actions"><button className="text-button" onClick={()=>editItem(g,'goal')}><Pencil size={13}/> Edit</button><button className="text-button danger-text" onClick={()=>remove('goals',g.id)}><Trash2 size={13}/> Delete</button></div></article>)}{!goals.length&&<Empty title="Start with a goal" sub="Define the outcome you want this business idea to achieve." onAdd={()=>{setEditing(null);setModal('goal')}}/>}</div>}
+ {section==='notes'&&!activeNote&&<div className="notes-layout"><div className="notes-list-panel"><div className="notes-toolbar"><div className="search-box"><Search size={15}/><input placeholder="Search all notes…" value={search} onChange={e=>setSearch(e.target.value)}/></div><button className="btn btn-dark btn-small" onClick={newNote}><Plus size={14}/> New note</button></div>{filteredNotes.map(n=><button key={n.id} className="note-list-item" onClick={()=>openNote(n)}><div className="note-list-title">{n.is_pinned&&<Pin size={12}/>}<strong>{n.title||'Untitled note'}</strong></div><span>{(n.content_html||'').replace(/<[^>]+>/g,' ').slice(0,88)||'No additional text'}</span><small>{n.updated_at?new Date(n.updated_at).toLocaleDateString():'Just now'}</small></button>)}{!filteredNotes.length&&<div className="empty-mini">No notes yet. Create one to get started.</div>}</div><div className="notes-welcome"><div className="empty-icon"><FileText size={22}/></div><h2>Your thinking space.</h2><p>Open a note or start writing something new. Your partners see changes as you make them.</p><button className="btn btn-dark" onClick={newNote}><Plus size={15}/> Create a note</button></div></div>}
+ {section==='notes'&&activeNote&&<div className="editor-layout"><div className="editor-top"><button className="text-button" onClick={()=>setActiveNote(null)}><ChevronLeft size={16}/> All notes</button><div className="editor-tools-right"><button className="icon-btn" title="Pin note" onClick={()=>togglePin(activeNote)}>{activeNote.is_pinned?<PinOff size={16}/>:<Pin size={16}/>}</button><button className="icon-btn" title="Version history" onClick={showVersions}><History size={16}/></button><button className="icon-btn danger-icon" title="Delete note" onClick={()=>{if(confirm('Delete this note?')){remove('notes',activeNote.id);setActiveNote(null)}}}><Trash2 size={16}/></button></div></div><input className="note-title-input" value={activeNote.title||''} onChange={e=>renameNote(e.target.value)} placeholder="Untitled note"/><div className="format-toolbar"><button title="Bold" onClick={()=>editorCommand('bold')}><Bold size={16}/></button><button title="Italic" onClick={()=>editorCommand('italic')}><Italic size={16}/></button><button title="Heading" onClick={()=>editorCommand('formatBlock','h2')}><Heading2 size={16}/></button><button title="Bullets" onClick={()=>editorCommand('insertUnorderedList')}><List size={16}/></button><button title="Numbered list" onClick={()=>editorCommand('insertOrderedList')}><ListOrdered size={16}/></button><button title="Checklist" onClick={()=>editorCommand('insertUnorderedList')}><Check size={16}/></button><button title="Add link" onClick={()=>{const u=prompt('Paste link URL');if(u)editorCommand('createLink',u)}}><Link2 size={16}/></button><button title="Insert image URL" onClick={()=>{const u=prompt('Paste image URL');if(u)editorCommand('insertImage',u)}}><Image size={16}/></button><button title="Insert table" onClick={()=>editorCommand('insertHTML','<table><tbody><tr><td>Cell</td><td>Cell</td></tr><tr><td>Cell</td><td>Cell</td></tr></tbody></table>')}><Table2 size={16}/></button><button title="Comment on selected text" onClick={addComment}><MessageSquare size={16}/></button></div><div ref={editorRef} className="rich-editor" contentEditable suppressContentEditableWarning onInput={e=>scheduleSave(e.currentTarget.innerHTML)} dangerouslySetInnerHTML={{__html:noteHtml}} onMouseUp={()=>setSelectedText(window.getSelection()?.toString()||'')}/><div className="editor-footer"><span><CheckCircle2 size={14}/> Auto-saved</span><span>{liveUsers.length>0?liveUsers.length+' partner(s) here':'Shared note'}</span><button className="text-button" onClick={async()=>{await loadComments();setModal('comments')}}><MessageSquare size={14}/> Comments</button></div><Meta row={activeNote}/></div>}
+ {section==='actions'&&<ActionList items={actions} goals={goals} members={members} onEdit={a=>editItem(a,'action')} onDelete={a=>remove('actions',a.id)} onStatus={setActionStatus}/>}
+ {section==='today'&&<ActionList items={dueToday} goals={goals} members={members} onEdit={a=>editItem(a,'action')} onDelete={a=>remove('actions',a.id)} onStatus={setActionStatus} emptyTitle="Nothing due today" emptySub="Add an action with today's date and it will appear here." onAdd={()=>{setSection('actions');setEditing(null);setForm({title:'',description:'',target_date:'',status:'To do',notes:'',assignee_id:'',due_date:todayISO(),goal_id:'',date:todayISO()});setModal('action')}}/>}
+ {section==='tomorrow'&&<><div className="tomorrow-banner"><div><div className="eyebrow">PLAN AHEAD</div><strong>{new Date(tomorrowISO()+'T12:00:00').toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</strong><span>{dueTomorrow.length} planned action{dueTomorrow.length===1?'':'s'}</span></div><button className="btn btn-light" onClick={()=>{setSection('actions');setEditing(null);setForm({title:'',description:'',target_date:'',status:'To do',notes:'',assignee_id:'',due_date:tomorrowISO(),goal_id:'',date:tomorrowISO()});setModal('action')}}><Plus size={15}/> Plan an action</button></div><ActionList items={dueTomorrow} goals={goals} members={members} onEdit={a=>editItem(a,'action')} onDelete={a=>remove('actions',a.id)} onStatus={setActionStatus} emptyTitle="Tomorrow is clear" emptySub="Add actions for tomorrow or move unfinished work from today."/><div className="rollover-section"><h3>Unfinished from today</h3>{dueToday.length?dueToday.map(a=><div className="rollover-row" key={a.id}><span>{a.title}</span><button className="text-button" onClick={()=>moveTomorrow(a)}>Move to Tomorrow <ArrowRight size={14}/></button></div>):<p className="muted-copy">No unfinished actions due today.</p>}</div></>}
+ </div>}</main>
+ {modal==='goal'&&<Modal title={editing?'Edit goal':'New goal'} onClose={()=>setModal('')}><form onSubmit={saveForm}><Field label="GOAL TITLE"><input autoFocus value={form.title} onChange={e=>setForm({...form,title:e.target.value})} required placeholder="What do we want to achieve?"/></Field><Field label="DESCRIPTION"><textarea value={form.description} onChange={e=>setForm({...form,description:e.target.value})} rows="3" placeholder="Describe the outcome…"/></Field><Field label="TARGET DATE"><input type="date" value={form.target_date} onChange={e=>setForm({...form,target_date:e.target.value})}/></Field><Field label="STATUS"><select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}>{['Not started','In progress','Done'].map(x=><option>{x}</option>)}</select></Field><ModalActions onCancel={()=>setModal('')}/></form></Modal>}
+ {modal==='action'&&<Modal title={editing?'Edit action':'New action'} onClose={()=>setModal('')}><form onSubmit={saveForm}><Field label="ACTION TITLE"><input autoFocus value={form.title} onChange={e=>setForm({...form,title:e.target.value})} required placeholder="What needs to happen?"/></Field><Field label="NOTES"><textarea rows="3" value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})} placeholder="Helpful context…"/></Field><Field label="ASSIGNEE"><select value={form.assignee_id} onChange={e=>setForm({...form,assignee_id:e.target.value})}><option value="">Unassigned</option>{members.map(m=><option value={m.user_id}>{m.full_name}</option>)}</select></Field><Field label="DUE DATE"><input type="date" value={form.due_date} onChange={e=>setForm({...form,due_date:e.target.value})}/></Field><Field label="STATUS"><select value={form.status} onChange={e=>setForm({...form,status:e.target.value})}>{['To do','Doing','Done'].map(x=><option>{x}</option>)}</select></Field><Field label="LINK TO GOAL"><select value={form.goal_id} onChange={e=>setForm({...form,goal_id:e.target.value})}><option value="">No linked goal</option>{goals.map(g=><option value={g.id}>{g.title}</option>)}</select></Field><ModalActions onCancel={()=>setModal('')}/></form></Modal>}
+ {modal==='comment'&&<Modal title="Comment on selection" onClose={()=>setModal('')}><blockquote className="selected-quote">{selectedText}</blockquote><Field label="YOUR COMMENT"><textarea rows="3" value={commentText} onChange={e=>setCommentText(e.target.value)} placeholder="Add a thought…"/></Field><ModalActions onCancel={()=>setModal('')} onSave={saveComment}/></Modal>}
+ {modal==='comments'&&<Modal title="Note comments" onClose={()=>setModal('')}><div className="comment-list">{comments.map(c=><div className="comment-item"><blockquote>{c.selected_text}</blockquote><p>{c.body}</p><Meta row={c}/></div>)}{!comments.length&&<p className="muted-copy">No comments on this note yet. Select text and add a comment.</p>}</div></Modal>}
+ {modal==='versions'&&<Modal title="Version history" onClose={()=>setModal('')}><div className="version-list">{noteVersions.map(v=><div className="version-row"><div><strong>{new Date(v.created_at).toLocaleString()}</strong><span>Saved version</span></div><button className="btn btn-light btn-small" onClick={()=>restoreVersion(v)}><RotateCcw size={13}/> Restore</button></div>)}{!noteVersions.length&&<p className="muted-copy">No earlier versions yet.</p>}</div></Modal>}
+ {toast&&<button className="toast" onClick={()=>setToast('')}>{toast} · dismiss</button>}</div>
 }
-
-export default function App() {
-  const [session, setSession] = useState(null)
-  const [demo, setDemo] = useState(!isSupabaseConfigured)
-  const [leads, setLeads] = useState(demoLeads)
-  const [tasks, setTasks] = useState(demoTasks)
-  const [workspace, setWorkspace] = useState('My Workspace')
-  const [profileName, setProfileName] = useState('Mahfuz')
-  const [modal, setModal] = useState(false)
-  const [filter, setFilter] = useState('All')
-  const [toast, setToast] = useState('')
-  const [loading, setLoading] = useState(isSupabaseConfigured)
-  const [view, setView] = useState('workspace')
-
-  useEffect(() => {
-    if (!supabase) { setLoading(false); return }
-    supabase.auth.getSession().then(({ data }) => setSession(data.session))
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, next) => setSession(next))
-    return () => listener.subscription.unsubscribe()
-  }, [])
-
-  useEffect(() => {
-    if (!session?.user || !supabase) return
-    let alive = true
-    let realtimeChannel = null
-    async function load() {
-      setLoading(true)
-      const user = session.user
-      setProfileName(user.user_metadata?.full_name || user.email?.split('@')[0] || 'Teammate')
-      let { data: memberships, error: memberError } = await supabase.from('workspace_members').select('workspace_id, role, workspaces(id,name)').eq('user_id', user.id).limit(1)
-      if (memberError) { setToast('Run the Supabase setup SQL from the project folder.'); setLoading(false); return }
-      let ws = memberships?.[0]?.workspaces
-      if (!ws) {
-        const { data: created, error } = await supabase.from('workspaces').insert({ name: 'My Workspace', owner_id: user.id }).select().single()
-        if (error) { setToast(error.message); setLoading(false); return }
-        const { error: joinError } = await supabase.from('workspace_members').insert({ workspace_id: created.id, user_id: user.id, role: 'owner' })
-        if (joinError) { setToast(joinError.message); setLoading(false); return }
-        ws = created
-      }
-      if (!alive) return
-      setWorkspace(ws.name)
-      await loadRows(ws.id)
-      realtimeChannel = supabase.channel(`workspace-${ws.id}`)
-        .on('postgres_changes', { event:'*', schema:'public', table:'leads', filter:`workspace_id=eq.${ws.id}` }, () => loadRows(ws.id))
-        .on('postgres_changes', { event:'*', schema:'public', table:'tasks', filter:`workspace_id=eq.${ws.id}` }, () => loadRows(ws.id))
-        .subscribe()
-      setLoading(false)
-    }
-    async function loadRows(workspaceId) {
-      const [{ data: leadRows }, { data: taskRows }] = await Promise.all([
-        supabase.from('leads').select('*').eq('workspace_id', workspaceId).order('created_at', { ascending: false }),
-        supabase.from('tasks').select('*').eq('workspace_id', workspaceId).order('created_at', { ascending: false })
-      ])
-      if (!alive) return
-      setLeads(leadRows?.length ? leadRows.map(x=>({...x, initials:initials(x.name), role:x.role||'Lead', company:x.company||'', stage:x.stage||'New lead', interest:x.interest||'New'})) : [])
-      setTasks(taskRows?.length ? taskRows.map(x=>({...x, owner:x.assignee_name||'Unassigned', role:'Team task', time:x.due_at ? new Date(x.due_at).toLocaleString() : 'No due date', status:x.status||'To do', initials:initials(x.assignee_name||'U'), featured:false})) : [])
-    }
-    load()
-    return () => { alive = false; if (realtimeChannel) supabase.removeChannel(realtimeChannel) }
-  }, [session])
-
-  async function createTask({ title, person }) {
-    if (session?.user && supabase) {
-      const { data: membership } = await supabase.from('workspace_members').select('workspace_id').eq('user_id',session.user.id).limit(1).single()
-      if (!membership) return setToast('No workspace membership found.')
-      const { error } = await supabase.from('tasks').insert({ workspace_id:membership.workspace_id, title, assignee_name:person||null, status:'To do' })
-      if (error) return setToast(error.message)
-      setToast('Task added to your workspace.')
-    } else {
-      setTasks(prev=>[{id:crypto.randomUUID(),title,owner:person||'You',role:'Team task',time:'Just added',status:'To do',initials:initials(person||'You')},...prev])
-      setToast('Demo task added.')
-    }
-  }
-  async function signOut() {
-    if (supabase) await supabase.auth.signOut()
-    setSession(null); setDemo(false); setLeads(demoLeads); setTasks(demoTasks)
-  }
-  if (!session && !demo) return <Auth onDemo={()=>setDemo(true)} />
-  const visibleLeads = leads.filter(l => filter==='All' || (filter==='High client' ? String(l.interest).toLowerCase().includes('high') : String(l.stage).toLowerCase()===filter.toLowerCase()))
-  return <div className="app-shell">
-    <header className="topbar">
-      <div className="brand-mark">N.</div>
-      <div className="schedule-track"><span className="schedule-label">Your Schedule</span><span className="schedule-date"><CalendarDays size={12} style={{verticalAlign:'middle',marginRight:4}}/>{today}</span><div className="schedule-lime"><span>●</span><span>10:00 am</span><span className="avatar">PT</span><span>2:00 pm</span><span className="avatar">AR</span></div></div>
-      <div className="top-actions"><button className="icon-button" aria-label="Notifications"><Bell size={16}/></button><div className="avatar dark">{initials(profileName)}</div></div>
-    </header>
-    <div className="workspace">
-      <nav className="rail" aria-label="Main navigation">
-        <button className={`rail-button ${view==='workspace'?'active':''}`} title="Workspace" onClick={()=>setView('workspace')}><LayoutDashboard size={17}/></button>
-        <button className={`rail-button ${view==='leads'?'active':''}`} title="Leads" onClick={()=>setView('leads')}><Users size={17}/></button>
-        <button className={`rail-button ${view==='tasks'?'active':''}`} title="Tasks" onClick={()=>setView('tasks')}><Check size={17}/></button>
-        <button className="rail-button" title="Settings" onClick={()=>setToast('Workspace settings are coming next.')}><Settings size={17}/></button>
-        <div className="rail-spacer"/>
-        <button className="rail-button" title="Help" onClick={()=>setToast('Welcome to Navoryn.')}><CircleHelp size={17}/></button>
-        {session && <button className="rail-button" title="Sign out" onClick={signOut}><LogOut size={17}/></button>}
-      </nav>
-      <main className="main-content">
-        <div className="page-heading">
-          <h1>{view==='workspace'?'WORKSPACE':view==='leads'?'LEADS':'YOUR TASKS'}</h1>
-          <button className="primary-button" onClick={()=>setModal(true)}><Plus size={14}/> New Task</button>
-          <div className="metric-row">
-            <div className="metric"><strong>{leads.length}</strong><span>Deals</span><small>↗ 12%</small></div>
-            <div className="metric"><strong>{tasks.filter(t=>t.status==='Won'||t.status==='Completed').length || 20}</strong><span>Won</span><small>↗ 8%</small></div>
-            <div className="metric"><strong>3</strong><span>Lost</span><small>↘ 2%</small></div>
-          </div>
-        </div>
-        {loading && <div className="notice">Connecting to your shared workspace…</div>}
-        <div className="content-layout">
-          <div>
-            {(view==='workspace'||view==='leads') && <section className="section-block">
-              <div className="section-head"><h2>New Leads</h2><span className="section-count">{leads.length} Leads</span><div className="filters">
-                {['All','High client','Qualified','Proposal'].map(x=><button key={x} className={`filter-chip ${filter===x?'active':''}`} onClick={()=>setFilter(x)}>{x}</button>)}
-                <button className="filter-chip" onClick={()=>setToast('Search is ready to connect to your lead list.')}><Search size={13}/></button>
-              </div></div>
-              <div className="lead-grid">{visibleLeads.length ? visibleLeads.map((lead,i)=><article className="lead-card" key={lead.id}>
-                <div className="lead-top"><div className="avatar" style={{background:lead.tone||'#d9ddd4'}}>{lead.initials||initials(lead.name)}</div><button className="muted-button" onClick={()=>setToast(`${lead.name} · ${lead.company||'Lead'}`)}><MoreHorizontal size={16}/></button></div>
-                <h3>{lead.name}</h3><div className="lead-role">{lead.role}</div><div className="lead-company">{lead.company}</div>
-                <div className="lead-tags"><span className="tag">{lead.stage}</span><span className="tag">{lead.interest}</span><span className="priority-dots"><i/><i/><i/></span></div>
-              </article>) : <div className="empty-state">No leads in this filter yet.</div>}</div>
-            </section>}
-            {(view==='workspace'||view==='tasks') && <section className="section-block">
-              <div className="section-head"><h2>Your Day's Tasks</h2><span className="section-count">{tasks.length} Tasks</span><div className="filters"><button className="filter-chip active">All</button><button className="filter-chip">Due Today</button><button className="filter-chip">Overdue</button><button className="filter-chip">Completed</button></div></div>
-              <div className="task-grid">{tasks.length ? tasks.slice(0,6).map((task,i)=><article className={`task-card ${task.featured?'featured':''}`} key={task.id}>
-                <div className="task-card-top"><div className="task-owner"><div className="avatar">{task.initials||'TM'}</div><div><strong>{task.owner||'Team member'}</strong><span>{task.role||'Team task'}</span></div></div><button className="muted-button" onClick={()=>setToast(task.title)}><MoreHorizontal size={16}/></button></div>
-                <div className="task-title">{task.icon==='file'?<FileText size={17}/>:<Video size={17}/>}<span>{task.title}</span></div><div className="task-meta">{task.time}</div>
-                <div className="task-card-bottom"><span className="task-status">{task.status}</span><div className="avatar-stack"><div className="avatar">PT</div><div className="avatar">AR</div></div><button className="round-action" aria-label="Open task" onClick={()=>setToast(`Task: ${task.title}`)}><ChevronDown size={15}/></button></div>
-              </article>) : <div className="empty-state">No tasks yet. Create your first task.</div>}</div>
-            </section>}
-          </div>
-          <aside className="side-panel">
-            <div className="panel-title"><span>Summary</span><button className="icon-button" style={{background:'#222522',color:'white'}} onClick={()=>setToast('Summary panel')}><MoreHorizontal size={16}/></button></div>
-            <div className="panel-box"><div className="panel-label">Documents</div><div className="document-row"><div className="document-thumb"><FileText size={15}/><i/><i/><i/><i/></div><div className="document-thumb"><FileText size={15}/><i/><i/><i/><i/></div></div></div>
-            <div className="panel-box"><div className="panel-label">Goal</div><div className="goal-number">72%</div><div className="goal-copy">Your team is moving toward its quarterly target. Keep your pipeline healthy and follow up with priority leads.</div><div className="progress-track"><span style={{width:'72%'}}/></div><div className="panel-label">Quarterly progress</div></div>
-            <div className="panel-box"><div className="panel-label">Workspace</div><strong style={{fontSize:13}}>{workspace}</strong><div className="goal-copy" style={{marginTop:5}}>{session?'Shared team workspace · live sync':'Demo preview · connect Supabase for collaboration'}</div></div>
-          </aside>
-        </div>
-      </main>
-    </div>
-    {modal && <Modal onClose={()=>setModal(false)} onSave={createTask}/>}
-    {toast && <button className="toast" onClick={()=>setToast('')}>{toast} · dismiss</button>}
-  </div>
-}
+function ModalActions({onCancel,onSave}){return <div className="modal-actions"><button type="button" className="btn btn-light" onClick={onCancel}>Cancel</button><button className="btn btn-dark">{onSave?'Add comment':'Save'}</button></div>}
+function ActionList({items,goals,members,onEdit,onDelete,onStatus,emptyTitle='No actions yet',emptySub='Create an action and assign it to a partner.',onAdd}){return <div className="action-list">{items.map(a=><article className="action-row" key={a.id}><button className={'check-control '+(a.status==='Done'?'checked':'')} onClick={()=>onStatus(a,a.status==='Done'?'To do':'Done')}>{a.status==='Done'&&<Check size={14}/>}</button><div className="action-main"><strong className={a.status==='Done'?'completed':''}>{a.title}</strong>{a.notes&&<p>{a.notes}</p>}<div className="action-meta"><span>{members.find(m=>m.user_id===a.assignee_id)?.full_name||'Unassigned'}</span><span>·</span><span>{fmt(a.due_date)}</span>{a.goal_id&&<><span>·</span><span>{goals.find(g=>g.id===a.goal_id)?.title||'Linked goal'}</span></>}</div><Meta row={a}/></div><select className="status-select" value={a.status} onChange={e=>onStatus(a,e.target.value)}><option>To do</option><option>Doing</option><option>Done</option></select><button className="icon-btn" onClick={()=>onEdit(a)}><Pencil size={15}/></button><button className="icon-btn danger-icon" onClick={()=>onDelete(a)}><Trash2 size={15}/></button></article>)}{!items.length&&<Empty title={emptyTitle} sub={emptySub} onAdd={onAdd}/>}</div>}
