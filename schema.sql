@@ -178,6 +178,38 @@ create policy "Members create note comments" on public.note_comments for insert 
 drop policy if exists "Members delete note comments" on public.note_comments;
 create policy "Members delete note comments" on public.note_comments for delete to authenticated using(private.is_workspace_member(workspace_id));
 
+
+-- Keep every idea workspace limited to the three founding partners.
+create or replace function public.enforce_three_workspace_partners()
+returns trigger language plpgsql set search_path='' as $
+declare member_count integer;
+begin
+ select count(*) into member_count from public.workspace_members where workspace_id=new.workspace_id;
+ if member_count >= 3 then raise exception 'A Navoryn workspace supports exactly three partners.'; end if;
+ return new;
+end; $;
+drop trigger if exists enforce_three_workspace_partners on public.workspace_members;
+create trigger enforce_three_workspace_partners before insert on public.workspace_members for each row execute function public.enforce_three_workspace_partners();
+
+-- Add an already-registered partner to a workspace by email.
+create or replace function public.add_workspace_partner(target_workspace uuid, partner_email text)
+returns void language plpgsql security definer set search_path='' as $
+declare partner_id uuid; partner_name text; member_count integer;
+begin
+ if not exists(select 1 from public.workspace_members where workspace_id=target_workspace and user_id=(select auth.uid())) then
+  raise exception 'Only an existing workspace partner can add another partner.';
+ end if;
+ select count(*) into member_count from public.workspace_members where workspace_id=target_workspace;
+ if member_count >= 3 then raise exception 'This workspace already has three partners.'; end if;
+ select user_id,full_name into partner_id,partner_name from public.profiles where lower(email)=lower(partner_email) limit 1;
+ if partner_id is null then raise exception 'No Navoryn account found for that email. Ask the partner to create an account first.'; end if;
+ insert into public.workspace_members(workspace_id,user_id,full_name)
+ values(target_workspace,partner_id,coalesce(partner_name,'Partner'))
+ on conflict(workspace_id,user_id) do nothing;
+end; $;
+revoke all on function public.add_workspace_partner(uuid,text) from public,anon;
+grant execute on function public.add_workspace_partner(uuid,text) to authenticated;
+
 grant select,insert,update,delete on public.profiles,public.workspaces,public.workspace_members,public.goals,public.notes,public.note_versions,public.note_comments,public.actions to authenticated;
 
 do $$ declare t text; begin
