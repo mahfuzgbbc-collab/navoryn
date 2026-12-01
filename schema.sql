@@ -46,6 +46,9 @@ create table if not exists public.workspace_members(
  primary key(workspace_id,user_id)
 );
 alter table public.workspace_members add column if not exists full_name text not null default 'Partner';
+alter table public.goals add column if not exists updated_by_name text;
+alter table public.notes add column if not exists updated_by_name text;
+alter table public.actions add column if not exists updated_by_name text;
 create table if not exists public.goals(
  id uuid primary key default gen_random_uuid(),
  workspace_id uuid not null references public.workspaces(id) on delete cascade,
@@ -56,6 +59,7 @@ create table if not exists public.goals(
  created_by uuid not null references auth.users(id),
  creator_name text not null default 'Partner',
  updated_by uuid references auth.users(id),
+ updated_by_name text,
  created_at timestamptz not null default now(),
  updated_at timestamptz not null default now()
 );
@@ -68,6 +72,7 @@ create table if not exists public.notes(
  created_by uuid not null references auth.users(id),
  creator_name text not null default 'Partner',
  updated_by uuid references auth.users(id),
+ updated_by_name text,
  created_at timestamptz not null default now(),
  updated_at timestamptz not null default now()
 );
@@ -101,6 +106,7 @@ create table if not exists public.actions(
  created_by uuid not null references auth.users(id),
  creator_name text not null default 'Partner',
  updated_by uuid references auth.users(id),
+ updated_by_name text,
  created_at timestamptz not null default now(),
  updated_at timestamptz not null default now()
 );
