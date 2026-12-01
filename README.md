@@ -25,14 +25,14 @@ npm run dev
 Add the Supabase URL and publishable/anon key to `.env`:
 ```env
 VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
-VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY
+VITE_SUPABASE_PUBLISHABLE_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
 ```
 Never put a service-role or secret key in frontend environment variables.
 
 ## Supabase setup
 1. Open the Supabase SQL Editor for your project.
 2. Run the complete `schema.sql` file in the repository root.
-3. Add the URL and publishable key to Netlify environment variables.
+3. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` to Netlify environment variables. Do not add a service-role or `sb_secret_` key to Netlify's client build.
 4. In Supabase Authentication → URL Configuration, add your Netlify site URL to the allowed redirect URLs.
 5. In Supabase → Realtime → Settings, disable **Allow public access** so only authorized private channels can be joined. The schema adds member-scoped policies for private note broadcasts and presence. Enable Realtime for the planning tables if the SQL publication additions are not enabled automatically.
 
