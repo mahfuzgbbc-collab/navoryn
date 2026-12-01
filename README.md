@@ -34,7 +34,7 @@ Never put a service-role or secret key in frontend environment variables.
 2. Run the complete `schema.sql` file in the repository root.
 3. Add the URL and publishable key to Netlify environment variables.
 4. In Supabase Authentication → URL Configuration, add your Netlify site URL to the allowed redirect URLs.
-5. Enable Realtime for the planning tables if the SQL publication additions are not enabled automatically.
+5. In Supabase → Realtime → Settings, disable **Allow public access** so only authorized private channels can be joined. The schema adds member-scoped policies for private note broadcasts and presence. Enable Realtime for the planning tables if the SQL publication additions are not enabled automatically.
 
 ### Set up the three partners
 1. Each of the three partners creates an account from the Navoryn sign-up page.
