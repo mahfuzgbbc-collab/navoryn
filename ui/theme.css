@@ -1,0 +1,13 @@
+/* NAVORYN DESIGN TOKENS — central UI/UX control file */
+:root {
+  color-scheme: light;
+  --canvas:#f1f1ef; --surface:#fff; --surface-soft:#f7f7f5; --ink:#151615;
+  --muted:#777b76; --subtle:#a5a8a3; --line:#e7e8e4; --lime:#b7ff58;
+  --lime-strong:#a6f23d; --lime-ink:#19210f; --black:#090a09; --red:#ef777b;
+  --amber:#e6b95c; --blue:#87b8ed; --green:#82cfa5; --radius-sm:12px;
+  --radius-md:18px; --radius-lg:26px; --radius-pill:999px;
+  --shadow-card:0 8px 30px rgba(25,28,23,.035); --shadow-float:0 18px 55px rgba(14,16,14,.15);
+  --font-body:'DM Sans',ui-sans-serif,system-ui,sans-serif; --font-display:'Manrope','DM Sans',sans-serif;
+  --page-gutter:clamp(18px,4.2vw,62px); --sidebar-width:74px; --topbar-height:62px;
+}
+*{box-sizing:border-box} html{min-width:320px;background:var(--canvas)} body{margin:0;background:var(--canvas);color:var(--ink);font-family:var(--font-body);font-size:14px;-webkit-font-smoothing:antialiased} button,input,select,textarea{font:inherit} button{cursor:pointer} ::selection{background:var(--lime);color:var(--lime-ink)}
