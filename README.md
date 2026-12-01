@@ -1,70 +1,63 @@
 # Navoryn
 
-Navoryn is a responsive, multi-user team workspace inspired by the visual reference you supplied: soft neutral canvas, vivid lime schedule strip, rounded white lead/task cards, and a dark summary panel.
+Navoryn is a shared planning workspace for three business partners. Each business idea has a separate workspace with five sections: Goals, Notes & Plans, Actions, Today and Tomorrow.
 
 ## Stack
-
 - React + Vite
-- Supabase Auth, Postgres, Row Level Security and Realtime
+- Supabase Auth, PostgreSQL, Row Level Security and Realtime
 - Netlify static hosting
-- Centralized UI/UX files in `src/ui/`
+- GitHub source control
 
-## UI/UX editing
+## UI/UX files
+- `ui/theme.css` — global colors, typography, radii, spacing and design tokens.
+- `ui/app.css` — component and layout styling.
+- `ui/responsive.css` — tablet and mobile behavior.
+- `App.jsx` — application features and interactions.
 
-Start with `src/ui/theme.css`. It contains the global design tokens: colors, typography, spacing, radii and shadows. The rest of the visual system is split into:
-
-- `src/ui/app.css` — component appearance
-- `src/ui/responsive.css` — tablet/mobile behavior
-
-Application logic is kept in `src/App.jsx` and the Supabase client in `src/lib/supabase.js`. A theme change should not require editing application logic.
+To change the platform's visual identity, start with `ui/app.css` and `ui/theme.css`. The app logic is separate.
 
 ## Run locally
-
-1. Install Node.js (LTS).
-2. Copy `.env.example` to `.env`.
-3. Add your Supabase project URL and publishable/anon key.
-4. In the project folder run:
-
 ```bash
 npm install
+cp .env.example .env
 npm run dev
 ```
-
-Without Supabase credentials, you can open the demo workspace. Demo mode is for preview only; its changes are not shared or saved to a server.
-
-## Configure Supabase
-
-1. Create a Supabase project.
-2. Open **SQL Editor** in the Supabase dashboard.
-3. Run the complete contents of `supabase/schema.sql`.
-4. In **Project Settings → API**, copy the Project URL and publishable key (or legacy anon key).
-5. Put them in `.env`:
-
+Add the Supabase URL and publishable/anon key to `.env`:
 ```env
 VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
 VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY
 ```
+Never put a service-role or secret key in frontend environment variables.
 
-6. In **Authentication → URL Configuration**, add your local URL and the deployed Netlify URL to the allowed redirect URLs.
-7. In **Database → Replication**, verify `leads` and `tasks` are enabled for Realtime if your project does not automatically apply the publication entries in the SQL script.
+## Supabase setup
+1. Open the Supabase SQL Editor for your project.
+2. Run the complete `schema.sql` file in the repository root.
+3. Add the URL and publishable key to Netlify environment variables.
+4. In Supabase Authentication → URL Configuration, add your Netlify site URL to the allowed redirect URLs.
+5. Enable Realtime for the planning tables if the SQL publication additions are not enabled automatically.
 
-The app creates a starter workspace and membership after a user's first sign-in. For a second person to collaborate, add an invitation flow and insert that person's `auth.users` ID into `workspace_members` for the same workspace. The schema protects workspace data with RLS. Do not expose a Supabase service-role or secret key in the browser.
+### Set up the three partners
+1. Each of the three partners creates an account from the Navoryn sign-up page.
+2. The first partner creates the first workspace.
+3. From that workspace's sidebar, choose **Add partner** and enter each partner's registered email address.
+4. Each workspace supports up to three partner accounts. Partners added to an existing workspace are copied into subsequently created workspaces.
 
-## Publish free with GitHub + Netlify
+The SQL function `add_workspace_partner` only lets an existing workspace member add another registered account. Row Level Security restricts workspace records to members.
 
-1. Create a new GitHub repository named `navoryn`.
-2. Upload/push the contents of this folder to the repository root (not the containing parent folder).
-3. In Netlify choose **Add new site → Import an existing project** and connect the GitHub repository.
-4. Build command: `npm run build`; publish directory: `dist`. `netlify.toml` already contains these values.
-5. In Netlify **Site configuration → Environment variables**, add:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-6. Trigger a new deploy.
+## Publish on Netlify
+- Build command: `npm run build`
+- Publish directory: `dist`
+- Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Netlify → Site configuration → Environment variables.
+- Connect the GitHub repository and deploy.
 
-Netlify's free tier and Supabase's free tier have usage limits and terms that can change. A custom domain is optional and may cost money.
+## Current feature implementation
+- Workspace creation, rename, archive and delete.
+- Goals with descriptions, target dates and status.
+- Notes list, pinning, search, rich-text formatting, autosave, comments and version snapshots.
+- Actions with notes, assignees, due dates, status and linked goals.
+- Today and Tomorrow lists, including one-click move to tomorrow.
+- Supabase Auth, workspace membership, RLS and Realtime database subscriptions.
+- Responsive desktop and mobile layouts.
 
-## Current implementation scope
-
-Included: sign-up/sign-in, first-workspace bootstrap, shared workspace membership foundation, lead/task reads, task creation, responsive dashboard and Realtime subscriptions.
-
-Not yet included: invitation UI/email delivery, lead create/edit/delete UI, task edit/delete and assignment workflow, file storage, calendar provider integration, advanced reporting, role-management UI and automated tests. Add these before treating Navoryn as a production-ready business-critical system.
+## Collaboration notes
+Notes currently use Supabase Realtime broadcast for shared live document updates and presence. This is a lightweight collaboration implementation, not a full CRDT editor; simultaneous edits to the same text range can overwrite one another. Remote cursor rendering, robust conflict-free merging, file uploads, and automatic email invitations are not yet implemented. Version snapshots are created when autosaves complete. Review and test these collaboration behaviors with all three accounts before relying on Navoryn for critical work.
