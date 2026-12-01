@@ -232,6 +232,32 @@ revoke all on function public.enforce_three_workspace_partners() from public,ano
 revoke all on function public.add_workspace_partner(uuid,text) from public,anon;
 grant execute on function public.add_workspace_partner(uuid,text) to authenticated;
 
+
+-- Private Realtime topics: only authenticated members of the note's workspace
+-- may receive or send live document and presence events.
+drop policy if exists "Navoryn partners receive note collaboration" on realtime.messages;
+create policy "Navoryn partners receive note collaboration"
+on realtime.messages for select to authenticated
+using (
+  realtime.messages.extension in ('broadcast','presence')
+  and exists (
+    select 1 from public.notes n
+    where n.id::text=split_part(realtime.topic(),':',2)
+      and private.is_workspace_member(n.workspace_id)
+  )
+);
+drop policy if exists "Navoryn partners send note collaboration" on realtime.messages;
+create policy "Navoryn partners send note collaboration"
+on realtime.messages for insert to authenticated
+with check (
+  realtime.messages.extension in ('broadcast','presence')
+  and exists (
+    select 1 from public.notes n
+    where n.id::text=split_part(realtime.topic(),':',2)
+      and private.is_workspace_member(n.workspace_id)
+  )
+);
+
 grant select,insert,update,delete on public.profiles,public.workspaces,public.workspace_members,public.goals,public.notes,public.note_versions,public.note_comments,public.actions to authenticated;
 
 do $$ declare t text; begin
