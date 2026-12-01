@@ -124,8 +124,7 @@ $$;
 revoke all on function private.is_workspace_member(uuid) from public,anon;
 grant execute on function private.is_workspace_member(uuid) to authenticated;
 
-create or replace function public.touch_updated_at() returns trigger language plpgsql set search_path='' as $navoryn$$
-begin new.updated_at=now(); return new; end; $$;
+create or replace function public.touch_updated_at() returns trigger language plpgsql set search_path='' as 'begin new.updated_at=now(); return new; end;';
 do $$ declare t text; begin
  foreach t in array array['workspaces','goals','notes','actions'] loop
   execute format('drop trigger if exists touch_updated_at on public.%I',t);
