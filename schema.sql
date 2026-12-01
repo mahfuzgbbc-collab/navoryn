@@ -124,7 +124,7 @@ $$;
 revoke all on function private.is_workspace_member(uuid) from public,anon;
 grant execute on function private.is_workspace_member(uuid) to authenticated;
 
-create or replace function public.touch_updated_at() returns trigger language plpgsql set search_path='' as $$
+create or replace function public.touch_updated_at() returns trigger language plpgsql set search_path='' as $navoryn$$
 begin new.updated_at=now(); return new; end; $$;
 do $$ declare t text; begin
  foreach t in array array['workspaces','goals','notes','actions'] loop
@@ -198,13 +198,13 @@ begin
  select count(*) into member_count from public.workspace_members where workspace_id=new.workspace_id;
  if member_count >= 3 then raise exception 'A Navoryn workspace supports exactly three partners.'; end if;
  return new;
-end; $;
+end; $navoryn$;
 drop trigger if exists enforce_three_workspace_partners on public.workspace_members;
 create trigger enforce_three_workspace_partners before insert on public.workspace_members for each row execute function public.enforce_three_workspace_partners();
 
 -- Add an already-registered partner to a workspace by email.
 create or replace function public.add_workspace_partner(target_workspace uuid, partner_email text)
-returns void language plpgsql security definer set search_path='' as $
+returns void language plpgsql security definer set search_path='' as $navoryn$
 declare partner_id uuid; partner_name text; member_count integer;
 begin
  if not exists(select 1 from public.workspace_members where workspace_id=target_workspace and user_id=(select auth.uid())) then
