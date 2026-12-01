@@ -18,7 +18,7 @@ begin
  return new;
 end; $$;
 drop trigger if exists on_auth_user_created_navoryn on auth.users;
-create trigger on_auth_user_created_navoryn after insert or update of email,raw_user_meta_data on auth.users for each row execute function public.handle_new_user();
+create trigger on_auth_user_created_navoryn after insert or update on auth.users for each row execute function public.handle_new_user();
 insert into public.profiles(user_id,full_name,email)
 select id,coalesce(raw_user_meta_data->>'full_name',split_part(email,'@',1),'Partner'),email
 from auth.users on conflict(user_id) do update set full_name=excluded.full_name,email=excluded.email;
@@ -46,6 +46,8 @@ create table if not exists public.workspace_members(
  primary key(workspace_id,user_id)
 );
 alter table public.workspace_members add column if not exists full_name text not null default 'Partner';
+update public.workspace_members wm set full_name=p.full_name
+from public.profiles p where p.user_id=wm.user_id and (wm.full_name='Partner' or wm.full_name is null);
 create table if not exists public.goals(
  id uuid primary key default gen_random_uuid(),
  workspace_id uuid not null references public.workspaces(id) on delete cascade,
@@ -220,6 +222,9 @@ begin
  and not exists(select 1 from public.workspace_members existing where existing.workspace_id=mine.workspace_id and existing.user_id=partner_id)
  on conflict(workspace_id,user_id) do nothing;
 end; $;
+revoke all on function public.handle_new_user() from public,anon,authenticated;
+revoke all on function public.touch_updated_at() from public,anon,authenticated;
+revoke all on function public.enforce_three_workspace_partners() from public,anon,authenticated;
 revoke all on function public.add_workspace_partner(uuid,text) from public,anon;
 grant execute on function public.add_workspace_partner(uuid,text) to authenticated;
 
