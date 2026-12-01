@@ -200,7 +200,7 @@ drop trigger if exists enforce_three_workspace_partners on public.workspace_memb
 create trigger enforce_three_workspace_partners before insert on public.workspace_members for each row execute function public.enforce_three_workspace_partners();
 
 -- Add an already-registered partner to a workspace by email.
-create or replace function public.add_workspace_partner(target_workspace uuid, partner_email text)
+create or replace function private.add_workspace_partner(target_workspace uuid, partner_email text)
 returns void language plpgsql security definer set search_path='' as 'declare partner_id uuid; partner_name text;
 begin
  if not exists(select 1 from public.workspace_members where workspace_id=target_workspace and user_id=(select auth.uid())) then
@@ -218,6 +218,14 @@ begin
  and not exists(select 1 from public.workspace_members existing where existing.workspace_id=mine.workspace_id and existing.user_id=partner_id)
  on conflict(workspace_id,user_id) do nothing;
 end;';
+revoke all on function private.add_workspace_partner(uuid,text) from public,anon;
+grant execute on function private.add_workspace_partner(uuid,text) to authenticated;
+
+create or replace function public.add_workspace_partner(target_workspace uuid, partner_email text)
+returns void language sql security invoker set search_path='' as 'select private.add_workspace_partner($1,$2);';
+revoke all on function public.add_workspace_partner(uuid,text) from public,anon;
+grant execute on function public.add_workspace_partner(uuid,text) to authenticated;
+
 revoke all on function public.handle_new_user() from public,anon,authenticated;
 revoke all on function public.touch_updated_at() from public,anon,authenticated;
 revoke all on function public.enforce_three_workspace_partners() from public,anon,authenticated;
