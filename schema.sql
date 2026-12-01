@@ -192,36 +192,33 @@ create policy "Members delete note comments" on public.note_comments for delete 
 
 -- Keep every idea workspace limited to the three founding partners.
 create or replace function public.enforce_three_workspace_partners()
-returns trigger language plpgsql set search_path='' as $
-declare member_count integer;
-begin
+returns trigger language plpgsql set search_path='' as 'declare member_count integer; begin
  select count(*) into member_count from public.workspace_members where workspace_id=new.workspace_id;
- if member_count >= 3 then raise exception 'A Navoryn workspace supports exactly three partners.'; end if;
+ if member_count >= 3 then raise exception ''A Navoryn workspace supports exactly three partners.''; end if;
  return new;
-end; $$;
+end;';
 drop trigger if exists enforce_three_workspace_partners on public.workspace_members;
 create trigger enforce_three_workspace_partners before insert on public.workspace_members for each row execute function public.enforce_three_workspace_partners();
 
 -- Add an already-registered partner to a workspace by email.
 create or replace function public.add_workspace_partner(target_workspace uuid, partner_email text)
-returns void language plpgsql security definer set search_path='' as $navoryn$
-declare partner_id uuid; partner_name text; member_count integer;
+returns void language plpgsql security definer set search_path='' as 'declare partner_id uuid; partner_name text;
 begin
  if not exists(select 1 from public.workspace_members where workspace_id=target_workspace and user_id=(select auth.uid())) then
-  raise exception 'Only an existing workspace partner can add another partner.';
+  raise exception ''Only an existing workspace partner can add another partner.'';
  end if;
  select user_id,full_name into partner_id,partner_name from public.profiles where lower(email)=lower(partner_email) limit 1;
- if partner_id is null then raise exception 'No Navoryn account found for that email. Ask the partner to create an account first.'; end if;
+ if partner_id is null then raise exception ''No Navoryn account found for that email. Ask the partner to create an account first.''; end if;
  if exists(select 1 from public.workspace_members mine where mine.user_id=(select auth.uid()) and not exists(select 1 from public.workspace_members existing where existing.workspace_id=mine.workspace_id and existing.user_id=partner_id) and (select count(*) from public.workspace_members counted where counted.workspace_id=mine.workspace_id)>=3) then
-  raise exception 'At least one of your workspaces already has three different partners.';
+  raise exception ''At least one of your workspaces already has three different partners.'';
  end if;
  insert into public.workspace_members(workspace_id,user_id,full_name)
- select mine.workspace_id,partner_id,coalesce(partner_name,'Partner')
+ select mine.workspace_id,partner_id,coalesce(partner_name,''Partner'')
  from public.workspace_members mine
  where mine.user_id=(select auth.uid())
  and not exists(select 1 from public.workspace_members existing where existing.workspace_id=mine.workspace_id and existing.user_id=partner_id)
  on conflict(workspace_id,user_id) do nothing;
-end; $;
+end;';
 revoke all on function public.handle_new_user() from public,anon,authenticated;
 revoke all on function public.touch_updated_at() from public,anon,authenticated;
 revoke all on function public.enforce_three_workspace_partners() from public,anon,authenticated;
