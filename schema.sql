@@ -30,6 +30,12 @@ create table if not exists public.workspaces(
  updated_at timestamptz not null default now(),
  updated_by uuid references auth.users(id)
 );
+-- Upgrade existing Navoryn installs created by the earlier CRM prototype.
+alter table public.workspaces add column if not exists description text not null default '';
+alter table public.workspaces add column if not exists archived_at timestamptz;
+alter table public.workspaces add column if not exists updated_at timestamptz not null default now();
+alter table public.workspaces add column if not exists updated_by uuid references auth.users(id);
+alter table public.workspace_members add column if not exists full_name text not null default 'Partner';
 create table if not exists public.workspace_members(
  workspace_id uuid not null references public.workspaces(id) on delete cascade,
  user_id uuid not null references auth.users(id) on delete cascade,
