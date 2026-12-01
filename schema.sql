@@ -19,6 +19,9 @@ begin
 end; $$;
 drop trigger if exists on_auth_user_created_navoryn on auth.users;
 create trigger on_auth_user_created_navoryn after insert or update of email,raw_user_meta_data on auth.users for each row execute function public.handle_new_user();
+insert into public.profiles(user_id,full_name,email)
+select id,coalesce(raw_user_meta_data->>'full_name',split_part(email,'@',1),'Partner'),email
+from auth.users on conflict(user_id) do update set full_name=excluded.full_name,email=excluded.email;
 
 create table if not exists public.workspaces(
  id uuid primary key default gen_random_uuid(),
@@ -199,12 +202,16 @@ begin
  if not exists(select 1 from public.workspace_members where workspace_id=target_workspace and user_id=(select auth.uid())) then
   raise exception 'Only an existing workspace partner can add another partner.';
  end if;
- select count(*) into member_count from public.workspace_members where workspace_id=target_workspace;
- if member_count >= 3 then raise exception 'This workspace already has three partners.'; end if;
  select user_id,full_name into partner_id,partner_name from public.profiles where lower(email)=lower(partner_email) limit 1;
  if partner_id is null then raise exception 'No Navoryn account found for that email. Ask the partner to create an account first.'; end if;
+ if exists(select 1 from public.workspace_members mine where mine.user_id=(select auth.uid()) and not exists(select 1 from public.workspace_members existing where existing.workspace_id=mine.workspace_id and existing.user_id=partner_id) and (select count(*) from public.workspace_members counted where counted.workspace_id=mine.workspace_id)>=3) then
+  raise exception 'At least one of your workspaces already has three different partners.';
+ end if;
  insert into public.workspace_members(workspace_id,user_id,full_name)
- values(target_workspace,partner_id,coalesce(partner_name,'Partner'))
+ select mine.workspace_id,partner_id,coalesce(partner_name,'Partner')
+ from public.workspace_members mine
+ where mine.user_id=(select auth.uid())
+ and not exists(select 1 from public.workspace_members existing where existing.workspace_id=mine.workspace_id and existing.user_id=partner_id)
  on conflict(workspace_id,user_id) do nothing;
 end; $;
 revoke all on function public.add_workspace_partner(uuid,text) from public,anon;
