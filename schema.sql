@@ -266,3 +266,99 @@ do $$ declare t text; begin
   exception when duplicate_object then null; when undefined_object then null; end;
  end loop;
 end $$;
+
+-- Private three-partner access model. Add the third approved email after it is confirmed.
+create table if not exists private.navoryn_partner_allowlist(email text primary key,user_id uuid unique references auth.users(id) on delete set null,created_at timestamptz not null default now());
+revoke all on private.navoryn_partner_allowlist from public,anon,authenticated;
+insert into private.navoryn_partner_allowlist(email,user_id) values
+('mahfuz.gbbc@gmail.com',(select id from auth.users where lower(email)='mahfuz.gbbc@gmail.com' limit 1)),
+('infographia01@gmail.com',(select id from auth.users where lower(email)='infographia01@gmail.com' limit 1))
+on conflict(email) do update set user_id=coalesce(excluded.user_id,private.navoryn_partner_allowlist.user_id);
+create or replace function private.enforce_navoryn_three_partner_limit() returns trigger language plpgsql set search_path='' as $$ begin perform pg_advisory_xact_lock(hashtext('navoryn_partner_allowlist_limit')); if (select count(*) from private.navoryn_partner_allowlist where email<>coalesce(new.email,''))>=3 then raise exception 'Navoryn is limited to three approved partner accounts.'; end if; return new; end; $$;
+revoke all on function private.enforce_navoryn_three_partner_limit() from public,anon,authenticated;
+drop trigger if exists navoryn_partner_allowlist_limit on private.navoryn_partner_allowlist;
+create trigger navoryn_partner_allowlist_limit before insert or update of email on private.navoryn_partner_allowlist for each row execute function private.enforce_navoryn_three_partner_limit();
+create or replace function private.is_navoryn_partner() returns boolean language sql stable security definer set search_path='' as $$ select exists(select 1 from private.navoryn_partner_allowlist a join auth.users u on u.id=(select auth.uid()) where lower(a.email)=lower(u.email) or a.user_id=(select auth.uid())); $$;
+revoke all on function private.is_navoryn_partner() from public,anon;
+grant execute on function private.is_navoryn_partner() to authenticated;
+create or replace function public.navoryn_access_status() returns boolean language sql stable security invoker set search_path='' as 'select private.is_navoryn_partner();';
+revoke all on function public.navoryn_access_status() from public,anon;
+grant execute on function public.navoryn_access_status() to authenticated;
+create or replace function public.handle_new_user() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ insert into public.profiles(user_id,full_name,email) values(new.id,coalesce(new.raw_user_meta_data->>'full_name',split_part(new.email,'@',1),'Partner'),new.email)
+ on conflict(user_id) do update set full_name=excluded.full_name,email=excluded.email;
+ update private.navoryn_partner_allowlist set user_id=new.id where lower(email)=lower(new.email);
+ if exists(select 1 from private.navoryn_partner_allowlist where user_id=new.id) then
+  insert into public.workspace_members(workspace_id,user_id,full_name) select w.id,new.id,coalesce(new.raw_user_meta_data->>'full_name',split_part(new.email,'@',1),'Partner') from public.workspaces w on conflict(workspace_id,user_id) do nothing;
+ end if;
+ return new;
+end; $$;
+revoke all on function public.handle_new_user() from public,anon,authenticated;
+create or replace function private.populate_navoryn_workspace_members() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ insert into public.workspace_members(workspace_id,user_id,full_name)
+ select new.id,u.id,coalesce(p.full_name,split_part(u.email,'@',1),'Partner') from private.navoryn_partner_allowlist a join auth.users u on lower(u.email)=lower(a.email) left join public.profiles p on p.user_id=u.id
+ on conflict(workspace_id,user_id) do nothing;
+ return new;
+end; $$;
+revoke all on function private.populate_navoryn_workspace_members() from public,anon,authenticated;
+drop trigger if exists navoryn_auto_add_approved_partners on public.workspaces;
+create trigger navoryn_auto_add_approved_partners after insert on public.workspaces for each row execute function private.populate_navoryn_workspace_members();
+create or replace function private.add_workspace_partner(target_workspace uuid,partner_email text) returns void language plpgsql security definer set search_path='' as $$
+declare partner_id uuid; partner_name text;
+begin
+ if not private.is_navoryn_partner() then raise exception 'This account is not authorized for Navoryn.'; end if;
+ select u.id,coalesce(p.full_name,'Partner') into partner_id,partner_name from auth.users u join private.navoryn_partner_allowlist a on lower(a.email)=lower(u.email) left join public.profiles p on p.user_id=u.id where lower(u.email)=lower(partner_email) limit 1;
+ if partner_id is null then raise exception 'That email is not one of the three approved Navoryn partner accounts.'; end if;
+ insert into public.workspace_members(workspace_id,user_id,full_name) select w.id,partner_id,partner_name from public.workspaces w on conflict(workspace_id,user_id) do nothing;
+end; $$;
+revoke all on function private.add_workspace_partner(uuid,text) from public,anon;
+grant execute on function private.add_workspace_partner(uuid,text) to authenticated;
+create or replace function public.add_workspace_partner(target_workspace uuid,partner_email text) returns void language sql security invoker set search_path='' as 'select private.add_workspace_partner($1,$2);';
+revoke all on function public.add_workspace_partner(uuid,text) from public,anon;
+grant execute on function public.add_workspace_partner(uuid,text) to authenticated;
+drop policy if exists "Profiles visible to signed in partners" on public.profiles;
+create policy "Profiles visible to signed in partners" on public.profiles for select to authenticated using(private.is_navoryn_partner() and (user_id=(select auth.uid()) or exists(select 1 from public.workspace_members mine join public.workspace_members theirs on theirs.workspace_id=mine.workspace_id where mine.user_id=(select auth.uid()) and theirs.user_id=profiles.user_id)));
+drop policy if exists "Users update own profile" on public.profiles;
+create policy "Users update own profile" on public.profiles for update to authenticated using(private.is_navoryn_partner() and user_id=(select auth.uid())) with check(private.is_navoryn_partner() and user_id=(select auth.uid()));
+drop policy if exists "Members read workspaces" on public.workspaces;
+create policy "Members read workspaces" on public.workspaces for select to authenticated using(private.is_navoryn_partner() and private.is_workspace_member(id));
+drop policy if exists "Authenticated users create workspaces" on public.workspaces;
+create policy "Only approved partners create workspaces" on public.workspaces for insert to authenticated with check(private.is_navoryn_partner() and owner_id=(select auth.uid()));
+drop policy if exists "All members update workspaces" on public.workspaces;
+create policy "All members update workspaces" on public.workspaces for update to authenticated using(private.is_navoryn_partner() and private.is_workspace_member(id)) with check(private.is_navoryn_partner() and private.is_workspace_member(id));
+drop policy if exists "All members delete workspaces" on public.workspaces;
+create policy "All members delete workspaces" on public.workspaces for delete to authenticated using(private.is_navoryn_partner() and private.is_workspace_member(id));
+drop policy if exists "Members read workspace membership" on public.workspace_members;
+create policy "Members read workspace membership" on public.workspace_members for select to authenticated using(private.is_navoryn_partner() and private.is_workspace_member(workspace_id));
+drop policy if exists "Workspace owner adds partners" on public.workspace_members;
+create policy "Approved partners add approved memberships" on public.workspace_members for insert to authenticated with check(private.is_navoryn_partner() and exists(select 1 from private.navoryn_partner_allowlist a where a.user_id=workspace_members.user_id));
+drop policy if exists "All members manage membership" on public.workspace_members;
+create policy "Partners manage membership" on public.workspace_members for delete to authenticated using(private.is_navoryn_partner() and private.is_workspace_member(workspace_id));
+do $$ declare t text; begin foreach t in array array['goals','notes','actions'] loop
+ execute format('drop policy if exists "Members select %1$s" on public.%1$I',t);
+ execute format('create policy "Members select %1$s" on public.%1$I for select to authenticated using(private.is_navoryn_partner() and private.is_workspace_member(workspace_id))',t);
+ execute format('drop policy if exists "Members insert %1$s" on public.%1$I',t);
+ execute format('create policy "Members insert %1$s" on public.%1$I for insert to authenticated with check(private.is_navoryn_partner() and private.is_workspace_member(workspace_id) and created_by=(select auth.uid()))',t);
+ execute format('drop policy if exists "Members update %1$s" on public.%1$I',t);
+ execute format('create policy "Members update %1$s" on public.%1$I for update to authenticated using(private.is_navoryn_partner() and private.is_workspace_member(workspace_id)) with check(private.is_navoryn_partner() and private.is_workspace_member(workspace_id))',t);
+ execute format('drop policy if exists "Members delete %1$s" on public.%1$I',t);
+ execute format('create policy "Members delete %1$s" on public.%1$I for delete to authenticated using(private.is_navoryn_partner() and private.is_workspace_member(workspace_id))',t);
+end loop; end $$;
+drop policy if exists "Members select note versions" on public.note_versions;
+create policy "Members select note versions" on public.note_versions for select to authenticated using(private.is_navoryn_partner() and private.is_workspace_member(workspace_id));
+drop policy if exists "Members create note versions" on public.note_versions;
+create policy "Members create note versions" on public.note_versions for insert to authenticated with check(private.is_navoryn_partner() and private.is_workspace_member(workspace_id) and created_by=(select auth.uid()));
+drop policy if exists "Members delete note versions" on public.note_versions;
+create policy "Members delete note versions" on public.note_versions for delete to authenticated using(private.is_navoryn_partner() and private.is_workspace_member(workspace_id));
+drop policy if exists "Members select note comments" on public.note_comments;
+create policy "Members select note comments" on public.note_comments for select to authenticated using(private.is_navoryn_partner() and private.is_workspace_member(workspace_id));
+drop policy if exists "Members create note comments" on public.note_comments;
+create policy "Members create note comments" on public.note_comments for insert to authenticated with check(private.is_navoryn_partner() and private.is_workspace_member(workspace_id) and created_by=(select auth.uid()));
+drop policy if exists "Members delete note comments" on public.note_comments;
+create policy "Members delete note comments" on public.note_comments for delete to authenticated using(private.is_navoryn_partner() and private.is_workspace_member(workspace_id));
+drop policy if exists "Navoryn partners receive note collaboration" on realtime.messages;
+create policy "Navoryn partners receive note collaboration" on realtime.messages for select to authenticated using(realtime.messages.extension in ('broadcast','presence') and private.is_navoryn_partner() and exists(select 1 from public.notes n where n.id::text=split_part(realtime.topic(),':',2) and private.is_workspace_member(n.workspace_id)));
+drop policy if exists "Navoryn partners send note collaboration" on realtime.messages;
+create policy "Navoryn partners send note collaboration" on realtime.messages for insert to authenticated with check(realtime.messages.extension in ('broadcast','presence') and private.is_navoryn_partner() and exists(select 1 from public.notes n where n.id::text=split_part(realtime.topic(),':',2) and private.is_workspace_member(n.workspace_id)));
